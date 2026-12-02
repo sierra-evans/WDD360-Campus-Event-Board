@@ -9,6 +9,7 @@ const eventSchema = new mongoose.Schema({
   startTime:     { type: Date, required: true },
   capacity:      { type: Number, required: true, min: 1 },
   organizerName: { type: String, required: true, trim: true },
+  rsvpCount:     { type: Number, default: 0, min: 0 },
   passcodeHash:  { type: String, required: true, select: false },
   createdAt:     { type: Date, default: Date.now }
 });
