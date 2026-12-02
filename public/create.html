@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create Event | Campus Events</title>
+  <meta name="description" content="Post a new campus event and set a passcode so you can edit it later.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/create.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <nav class="site-nav container" aria-label="Main">
+      <a class="brand" href="index.html">
+        <span class="brand__icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        </span>
+        Campus Events
+      </a>
+      <div class="site-nav__links">
+        <a class="site-nav__link" href="index.html">Browse</a>
+        <a class="btn btn--primary" href="create.html" aria-current="page">+ Create</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="page container--narrow container">
+    <section class="form-card" aria-labelledby="form-title">
+      <h1 class="form-card__title" id="form-title">Create Event</h1>
+      <p class="form-card__subtitle">Fill in the details below to add a new event.</p>
+
+      <form id="event-form" class="form-grid" action="#" method="post">
+        <div class="field">
+          <label class="field__label" for="title">Event Title</label>
+          <input class="input" type="text" id="title" name="title" maxlength="100" required placeholder="Give your event a name">
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label class="field__label" for="category">Category</label>
+            <select class="input" id="category" name="category" required>
+              <option value="" disabled selected>Select a category</option>
+              <option value="academic">Academic</option>
+              <option value="social">Social</option>
+              <option value="tech">Tech</option>
+              <option value="sports">Sports</option>
+              <option value="arts">Arts</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="startTime">Date/Time</label>
+            <input class="input" type="datetime-local" id="startTime" name="startTime" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="location">Location</label>
+          <input class="input" type="text" id="location" name="location" required placeholder="Where is it happening?">
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label class="field__label" for="capacity">Capacity</label>
+            <input class="input" type="number" id="capacity" name="capacity" min="1" step="1" inputmode="numeric" required placeholder="Max attendees">
+          </div>
+          <div class="field">
+            <label class="field__label" for="organizerName">Organizer</label>
+            <input class="input" type="text" id="organizerName" name="organizerName" required placeholder="Your name or group">
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="passcode">Passcode</label>
+          <input class="input" type="password" id="passcode" name="passcode" minlength="4" required autocomplete="new-password" aria-describedby="passcode-hint" placeholder="Set a passcode">
+          <p class="field__hint" id="passcode-hint">At least 4 characters. You'll need it to edit or delete this event.</p>
+        </div>
+
+        <div class="field">
+          <label class="field__label" for="description">Description</label>
+          <textarea class="input" id="description" name="description" maxlength="2000" required placeholder="Tell people what to expect"></textarea>
+        </div>
+
+        <div class="form-actions">
+          <a class="btn btn--outline" href="index.html">Cancel</a>
+          <button class="btn btn--primary" type="submit">Save Event</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
