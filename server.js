@@ -14,8 +14,7 @@ app.get('/api/health', (req, res) => {
     res.json({ status: 'ok' });
 });
 
-// Feature routes get added here later, e.g.
-// app.use('/api/events', require('./routes/events'));
+app.use('/api/events', require('./routes/events'));
 
 app.use(errorHandler); // must come after all routes
 
