@@ -59,7 +59,10 @@ body {
   background: var(--color-bg);
 }
 
-h1, h2, h3, p {
+h1,
+h2,
+h3,
+p {
   margin: 0;
 }
 
@@ -300,7 +303,8 @@ textarea.input {
 .event-card__attendance {
   display: grid;
   gap: var(--space-1);
-  margin-top: auto; /* pins attendance + button to the bottom so cards align */
+  margin-top: auto;
+  /* pins attendance + button to the bottom so cards align */
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
@@ -530,4 +534,52 @@ textarea.input {
   .event-modal {
     padding: var(--space-6);
   }
+}
+
+/* RSVP form */
+.rsvp-form {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #ddd;
+}
+
+.rsvp-form h3 {
+  margin-bottom: 1rem;
+}
+
+.rsvp-form .form-group {
+  margin-bottom: 1rem;
+}
+
+.rsvp-form label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-weight: 600;
+}
+
+.rsvp-form input {
+  width: 100%;
+  padding: 0.7rem;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  font: inherit;
+}
+
+.rsvp-form input:focus {
+  outline: 2px solid #4a90e2;
+  outline-offset: 2px;
+}
+
+.rsvp-form button {
+  margin-top: 0.5rem;
+}
+
+#rsvp-status {
+  margin-top: 0.75rem;
+  font-weight: 600;
+}
+
+.rsvp-form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

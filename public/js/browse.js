@@ -18,8 +18,15 @@ const modalLocation = document.querySelector("#modal-location");
 const modalOrganizer = document.querySelector("#modal-organizer");
 const modalAttendance = document.querySelector("#modal-attendance");
 
+// Get the RSVP form elements.
+const rsvpForm = document.querySelector("#rsvp-form");
+const rsvpName = document.querySelector("#rsvp-name");
+const rsvpEmail = document.querySelector("#rsvp-email");
+const rsvpStatus = document.querySelector("#rsvp-status");
+
 // Keep track of the events currently displayed.
 let currentEvents = [];
+let selectedEvent = null;
 
 // Escape event information before placing it in HTML.
 function escapeHTML(value) {
@@ -125,6 +132,8 @@ function displayEvents(events) {
 
 // Open the modal with the selected event's information.
 function openEventModal(event) {
+    selectedEvent = event;
+
     modalTitle.textContent = event.title;
     modalCategory.textContent = event.category;
     modalDescription.textContent = event.description;
@@ -132,6 +141,13 @@ function openEventModal(event) {
     modalLocation.textContent = event.location;
     modalOrganizer.textContent = event.organizerName;
     modalAttendance.textContent = `${event.rsvpCount} of ${event.capacity} spots taken`;
+
+    // Reset the RSVP form when opening an event.
+    rsvpForm.reset();
+    rsvpStatus.textContent = "";
+
+    // Re-enable the button for the newly opened event.
+    rsvpForm.querySelector('button[type="submit"]').disabled = false;
 
     eventModal.showModal();
 }
@@ -168,6 +184,59 @@ eventModal.addEventListener("click", (clickEvent) => {
 // Reload events when the user searches or changes categories.
 searchInput.addEventListener("input", loadEvents);
 categorySelect.addEventListener("change", loadEvents);
+
+// Submit an RSVP for the selected event.
+rsvpForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    if (!selectedEvent) {
+        return;
+    }
+
+    try {
+        rsvpStatus.textContent = "Submitting your RSVP...";
+
+        const response = await fetch(
+            `/api/events/${selectedEvent.id}/rsvp`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    name: rsvpName.value,
+                    email: rsvpEmail.value
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(
+                data.error || data.message || "Unable to submit your RSVP. Please try again."
+            );
+        }
+
+        // Update the selected event with the new attendance count.
+        selectedEvent = data.event;
+
+        // Update the attendance information in the modal.
+        modalAttendance.textContent =
+            `${selectedEvent.rsvpCount} of ${selectedEvent.capacity} spots taken`;
+
+        rsvpStatus.textContent = "Your RSVP was successful!";
+
+        // Reload the event cards to update their attendance counts.
+        await loadEvents();
+
+        // Keep the form from being submitted again.
+        rsvpForm.querySelector('button[type="submit"]').disabled = true;
+
+    } catch (error) {
+        rsvpStatus.textContent = error.message;
+    }
+});
 
 // Load events when the page first opens.
 loadEvents();

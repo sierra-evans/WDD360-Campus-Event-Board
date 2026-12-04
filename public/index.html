@@ -89,6 +89,26 @@
         <li><strong>Organizer:</strong> <span id="modal-organizer"></span></li>
         <li><strong>Attendance:</strong> <span id="modal-attendance"></span></li>
       </ul>
+
+      <form id="rsvp-form" class="rsvp-form">
+        <h3>Attend this event</h3>
+
+        <div class="form-group">
+          <label for="rsvp-name">Your Name</label>
+          <input type="text" id="rsvp-name" name="name" maxlength="100" required>
+        </div>
+
+        <div class="form-group">
+          <label for="rsvp-email">Your Email</label>
+          <input type="email" id="rsvp-email" name="email" maxlength="254" required>
+        </div>
+
+        <button type="submit" class="btn btn--primary">
+          RSVP
+        </button>
+
+        <p id="rsvp-status" role="status" aria-live="polite"></p>
+      </form>
     </div>
   </dialog>
 
