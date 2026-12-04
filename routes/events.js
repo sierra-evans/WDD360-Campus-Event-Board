@@ -86,7 +86,38 @@ function readNewPasscode(value) {
 
 // GET /api/events
 router.get('/', async (req, res) => {
-    const events = await Event.find({ startTime: { $gte: new Date() } }).sort({ startTime: 1, _id: 1 });
+    const { search, category } = req.query;
+
+    // Start with upcoming events only.
+    const filter = {
+        startTime: { $gte: new Date() }
+    };
+
+    // Filter by category if one was provided.
+    if (category) {
+        if (!CATEGORIES.includes(category)) {
+            throw httpError(400, `Category must be one of: ${CATEGORIES.join(', ')}`);
+        }
+
+        filter.category = category;
+    }
+
+    // Search titles, descriptions, and locations.
+    if (search && search.trim()) {
+        const searchTerm = search.trim();
+
+        // Escape special regex characters so the search is treated as plain text.
+        const escapedSearch = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+        filter.$or = [
+            { title: { $regex: escapedSearch, $options: 'i' } },
+            { description: { $regex: escapedSearch, $options: 'i' } },
+            { location: { $regex: escapedSearch, $options: 'i' } }
+        ];
+    }
+
+    const events = await Event.find(filter).sort({ startTime: 1, _id: 1 });
+
     res.json({ events: events.map(toEventJson) });
 });
 
