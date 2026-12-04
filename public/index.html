@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,12 +11,17 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
+
 <body>
   <header class="site-header">
     <nav class="site-nav container" aria-label="Main">
       <a class="brand" href="index.html">
         <span class="brand__icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
         </span>
         Campus Events
       </a>
@@ -32,7 +38,11 @@
     <form class="filter-bar" role="search" action="#" onsubmit="return false">
       <div class="search-field">
         <label class="visually-hidden" for="search">Search events</label>
-        <svg class="search-field__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <svg class="search-field__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
         <input class="input" type="search" id="search" name="search" placeholder="Search events...">
       </div>
 
@@ -51,82 +61,13 @@
     </form>
 
     <ul class="event-grid" aria-label="Events">
-      <!-- Event card: Hackathon -->
-      <li>
-        <article class="event-card">
-          <div class="event-card__tags">
-            <span class="tag">Tech</span>
-          </div>
-          <h2 class="event-card__title">Hackathon</h2>
-          <ul class="event-card__meta">
-            <li>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-              <time datetime="2026-12-05T18:00">Fri Dec 5, 6pm</time>
-            </li>
-            <li>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-              Eng Building
-            </li>
-          </ul>
-          <div class="event-card__attendance">
-            <p><strong>24/50</strong> going</p>
-            <progress class="progress" value="24" max="50" aria-label="24 of 50 spots taken"></progress>
-          </div>
-          <button class="btn btn--primary btn--block" type="button">View Details</button>
-        </article>
-      </li>
+      <p id="event-status" role="status">Loading events...</p>
 
-      <!-- Event card: Club Fair -->
-      <li>
-        <article class="event-card">
-          <div class="event-card__tags">
-            <span class="tag">Social</span>
-          </div>
-          <h2 class="event-card__title">Club Fair</h2>
-          <ul class="event-card__meta">
-            <li>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-              <time datetime="2026-12-08T11:00">Mon Dec 8, 11am</time>
-            </li>
-            <li>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-              Student Union
-            </li>
-          </ul>
-          <div class="event-card__attendance">
-            <p><strong>120/200</strong> going</p>
-            <progress class="progress" value="120" max="200" aria-label="120 of 200 spots taken"></progress>
-          </div>
-          <button class="btn btn--primary btn--block" type="button">View Details</button>
-        </article>
-      </li>
-
-      <!-- Event card: Movie Night (full) -->
-      <li>
-        <article class="event-card">
-          <div class="event-card__tags">
-            <span class="tag">Social</span>
-            <span class="tag tag--full">FULL</span>
-          </div>
-          <h2 class="event-card__title">Movie Night</h2>
-          <ul class="event-card__meta">
-            <li>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-              <time datetime="2026-12-06">Sat Dec 6</time>
-            </li>
-            <li>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-              Rec Center
-            </li>
-          </ul>
-          <div class="event-card__attendance event-card__attendance--full">
-            <p>No spots left</p>
-            <progress class="progress progress--full" value="1" max="1" aria-label="Event is full"></progress>
-          </div>
-          <button class="btn btn--outline btn--block" type="button">View</button>
-        </article>
-      </li>
+      <ul class="event-grid" id="event-grid" aria-label="Events">
+      </ul>
     </ul>
   </main>
+  <script src="js/browse.js"></script>
 </body>
+
 </html>
