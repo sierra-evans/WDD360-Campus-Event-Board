@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const Event = require('../models/Event');
+const RSVP = require('../models/RSVP');
 
 const router = express.Router();
 
@@ -139,6 +140,94 @@ router.post('/', async (req, res) => {
     const passcodeHash = await bcrypt.hash(passcode, SALT_ROUNDS);
     const event = await Event.create({ ...fields, passcodeHash });
     res.status(201).json({ event: toEventJson(event) });
+});
+
+// POST /api/events/:id/rsvp
+router.post('/:id/rsvp', async (req, res) => {
+    const { id } = req.params;
+    const body = req.body ?? {};
+
+    // Check that the event ID is valid.
+    if (!mongoose.isObjectIdOrHexString(id)) {
+        throw httpError(404, 'Event not found');
+    }
+
+    // Find the event.
+    const event = await Event.findById(id);
+
+    if (!event) {
+        throw httpError(404, 'Event not found');
+    }
+
+    // Validate the student's name and email.
+    const name = readText(body, 'name', 'Name', 100);
+    const email = readText(body, 'email', 'Email', 254).toLowerCase();
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(email)) {
+        throw httpError(400, 'Please provide a valid email address');
+    }
+
+    // Check whether this email has already registered.
+    const existingRSVP = await RSVP.findOne({ event: id, email });
+
+    if (existingRSVP) {
+        throw httpError(409, 'You have already RSVP’d to this event');
+    }
+
+    // Reserve a spot only if the event still has available capacity.
+    const updatedEvent = await Event.findOneAndUpdate(
+        {
+            _id: id,
+            $or: [
+                { rsvpCount: { $lt: event.capacity } },
+                { rsvpCount: { $exists: false } }
+            ]
+        },
+        {
+            $inc: { rsvpCount: 1 }
+        },
+        {
+            new: true
+        }
+    );
+
+    if (!updatedEvent) {
+        throw httpError(409, 'This event is full');
+    }
+
+    try {
+        // Create the RSVP.
+        const rsvp = await RSVP.create({
+            event: id,
+            name,
+            email
+        });
+
+        res.status(201).json({
+            message: 'RSVP successful',
+            rsvp: {
+                id: rsvp.id,
+                name: rsvp.name,
+                email: rsvp.email
+            },
+            event: toEventJson(updatedEvent)
+        });
+    } catch (error) {
+        // Undo the reserved spot if creating the RSVP fails.
+        await Event.updateOne(
+            { _id: id },
+            { $inc: { rsvpCount: -1 } }
+        );
+
+        // Handle duplicate registrations, including simultaneous requests.
+        if (error.code === 11000) {
+            throw httpError(409, 'You have already RSVP’d to this event');
+        }
+
+        throw error;
+    }
 });
 
 module.exports = router;
