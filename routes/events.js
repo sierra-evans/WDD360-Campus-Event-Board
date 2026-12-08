@@ -8,6 +8,7 @@ const router = express.Router();
 
 const SALT_ROUNDS = 10;
 const CATEGORIES = Event.schema.path('category').enumValues;
+const DUPLICATE_RSVP = 'This email has already RSVPed to this event';
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/;
 
 function httpError(status, message) {
@@ -85,6 +86,27 @@ function readNewPasscode(value) {
     return value;
 }
 
+// Finds an event and checks its passcode, failing in the contract's order: 404, then 401, then 403.
+async function findEventWithPasscode(id, passcode) {
+    const event = mongoose.isObjectIdOrHexString(id)
+        ? await Event.findById(id).select('+passcodeHash')
+        : null;
+    if (!event) {
+        throw httpError(404, 'Event not found');
+    }
+    if (typeof passcode !== 'string' || passcode === '') {
+        throw httpError(401, 'Passcode is required');
+    }
+    if (!(await bcrypt.compare(passcode, event.passcodeHash))) {
+        throw httpError(403, 'Incorrect passcode');
+    }
+    return event;
+}
+
+function capacityTooLowError(rsvpCount) {
+    return httpError(409, `Capacity cannot be lower than the current RSVP count (${rsvpCount})`);
+}
+
 // GET /api/events
 router.get('/', async (req, res) => {
     const { search, category } = req.query;
@@ -142,6 +164,59 @@ router.post('/', async (req, res) => {
     res.status(201).json({ event: toEventJson(event) });
 });
 
+// PUT /api/events/:id
+router.put('/:id', async (req, res) => {
+    const body = req.body ?? {};
+    const event = await findEventWithPasscode(req.params.id, body.passcode);
+    const fields = readEventFields(body);
+
+    if (fields.capacity < event.rsvpCount) {
+        throw capacityTooLowError(event.rsvpCount);
+    }
+
+    // Repeating the capacity check in the query stops an RSVP that lands
+    // between the check above and this update from overfilling the event.
+    const updatedEvent = await Event.findOneAndUpdate(
+        {
+            _id: event._id,
+            $or: [
+                { rsvpCount: { $lte: fields.capacity } },
+                { rsvpCount: { $exists: false } }
+            ]
+        },
+        { $set: fields },
+        { returnDocument: 'after' }
+    );
+
+    if (!updatedEvent) {
+        const current = await Event.findById(event._id);
+        if (!current) {
+            throw httpError(404, 'Event not found');
+        }
+        throw capacityTooLowError(current.rsvpCount);
+    }
+
+    res.json({ event: toEventJson(updatedEvent) });
+});
+
+// DELETE /api/events/:id
+router.delete('/:id', async (req, res) => {
+    const event = await findEventWithPasscode(req.params.id, req.body?.passcode);
+
+    // Delete the event first: if removing the RSVPs then fails, they are
+    // orphans nobody can see, rather than RSVPs pointing at a live event.
+    await Event.deleteOne({ _id: event._id });
+    await RSVP.deleteMany({ event: event._id });
+
+    res.status(204).end();
+});
+
+// POST /api/events/:id/verify
+router.post('/:id/verify', async (req, res) => {
+    await findEventWithPasscode(req.params.id, req.body?.passcode);
+    res.json({ verified: true });
+});
+
 // POST /api/events/:id/rsvp
 router.post('/:id/rsvp', async (req, res) => {
     const { id } = req.params;
@@ -173,23 +248,21 @@ router.post('/:id/rsvp', async (req, res) => {
     const existingRSVP = await RSVP.findOne({ event: id, email });
 
     if (existingRSVP) {
-        throw httpError(409, 'You have already RSVP’d to this event');
+        throw httpError(409, DUPLICATE_RSVP);
     }
 
     // Reserve a spot only if the event still has available capacity.
     const updatedEvent = await Event.findOneAndUpdate(
         {
             _id: id,
-            $or: [
-                { rsvpCount: { $lt: event.capacity } },
-                { rsvpCount: { $exists: false } }
-            ]
+            // Compare with the stored capacity, which an edit may have changed since the read above.
+            $expr: { $lt: [{ $ifNull: ['$rsvpCount', 0] }, '$capacity'] }
         },
         {
             $inc: { rsvpCount: 1 }
         },
         {
-            new: true
+            returnDocument: 'after'
         }
     );
 
@@ -199,21 +272,14 @@ router.post('/:id/rsvp', async (req, res) => {
 
     try {
         // Create the RSVP.
-        const rsvp = await RSVP.create({
+        await RSVP.create({
             event: id,
             name,
             email
         });
 
-        res.status(201).json({
-            message: 'RSVP successful',
-            rsvp: {
-                id: rsvp.id,
-                name: rsvp.name,
-                email: rsvp.email
-            },
-            event: toEventJson(updatedEvent)
-        });
+        // Names and emails are never returned (docs/api-contract.md).
+        res.status(201).json({ event: toEventJson(updatedEvent) });
     } catch (error) {
         // Undo the reserved spot if creating the RSVP fails.
         await Event.updateOne(
@@ -223,7 +289,7 @@ router.post('/:id/rsvp', async (req, res) => {
 
         // Handle duplicate registrations, including simultaneous requests.
         if (error.code === 11000) {
-            throw httpError(409, 'You have already RSVP’d to this event');
+            throw httpError(409, DUPLICATE_RSVP);
         }
 
         throw error;

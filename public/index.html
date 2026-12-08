@@ -10,6 +10,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/styles.css">
+  <script src="js/api.js" defer></script>
+  <script src="js/browse.js" defer></script>
 </head>
 
 <body>
@@ -34,6 +36,8 @@
 
   <main class="page container">
     <h1 class="visually-hidden">Browse events</h1>
+
+    <p class="notice notice--success" id="page-message" role="status"></p>
 
     <form class="filter-bar" role="search" action="#" onsubmit="return false">
       <div class="search-field">
@@ -60,59 +64,103 @@
       </div>
     </form>
 
-    <ul class="event-grid" aria-label="Events">
-      <p id="event-status" role="status">Loading events...</p>
+    <p class="results-status" id="event-status" role="status">Loading events...</p>
 
-      <ul class="event-grid" id="event-grid" aria-label="Events">
-      </ul>
-    </ul>
+    <!-- Cards are built by js/browse.js from GET /api/events. -->
+    <ul class="event-grid" id="event-grid" aria-label="Events"></ul>
   </main>
 
-  <!-- Event Details Modal -->
-  <dialog class="event-modal" id="event-modal">
-    <div class="event-modal__header">
-      <h2 class="event-modal__title" id="modal-title">Event Details</h2>
-
-      <button class="event-modal__close" id="modal-close" type="button" aria-label="Close event details">
-        &times;
-      </button>
+  <!-- Event details -->
+  <dialog class="modal" id="event-modal" aria-labelledby="modal-title">
+    <div class="modal__header">
+      <div class="modal__heading">
+        <div class="tags" id="modal-tags"></div>
+        <h2 class="modal__title" id="modal-title">Event details</h2>
+      </div>
+      <button class="modal__close" id="modal-close" type="button" aria-label="Close event details">&times;</button>
     </div>
 
-    <div class="event-modal__content">
-      <span class="tag" id="modal-category"></span>
+    <div class="modal__content">
+      <p class="event-description" id="modal-description"></p>
 
-      <p class="event-modal__description" id="modal-description"></p>
-
-      <ul class="event-modal__details">
-        <li><strong>Date and time:</strong> <span id="modal-date"></span></li>
-        <li><strong>Location:</strong> <span id="modal-location"></span></li>
-        <li><strong>Organizer:</strong> <span id="modal-organizer"></span></li>
-        <li><strong>Attendance:</strong> <span id="modal-attendance"></span></li>
-      </ul>
-
-      <form id="rsvp-form" class="rsvp-form">
-        <h3>Attend this event</h3>
-
-        <div class="form-group">
-          <label for="rsvp-name">Your Name</label>
-          <input type="text" id="rsvp-name" name="name" maxlength="100" required>
+      <dl class="event-details">
+        <div>
+          <dt>When</dt>
+          <dd id="modal-date"></dd>
         </div>
-
-        <div class="form-group">
-          <label for="rsvp-email">Your Email</label>
-          <input type="email" id="rsvp-email" name="email" maxlength="254" required>
+        <div>
+          <dt>Where</dt>
+          <dd id="modal-location"></dd>
         </div>
+        <div>
+          <dt>Organizer</dt>
+          <dd id="modal-organizer"></dd>
+        </div>
+      </dl>
 
-        <button type="submit" class="btn btn--primary">
-          RSVP
-        </button>
+      <div id="modal-attendance"></div>
 
-        <p id="rsvp-status" role="status" aria-live="polite"></p>
-      </form>
+      <section class="modal-section" aria-labelledby="rsvp-heading">
+        <h3 class="modal-section__title" id="rsvp-heading">Attend this event</h3>
+
+        <p class="notice notice--danger" id="rsvp-full" hidden>This event is full. No more RSVPs can be accepted.</p>
+
+        <form class="form-grid" id="rsvp-form">
+          <div class="form-row">
+            <div class="field">
+              <label class="field__label" for="rsvp-name">Your name</label>
+              <input class="input" type="text" id="rsvp-name" name="name" maxlength="100" required
+                autocomplete="name">
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="rsvp-email">Your email</label>
+              <input class="input" type="email" id="rsvp-email" name="email" maxlength="254" required
+                autocomplete="email">
+            </div>
+          </div>
+
+          <button class="btn btn--primary" type="submit" id="rsvp-submit">RSVP</button>
+        </form>
+
+        <p class="form-message" id="rsvp-status" role="status"></p>
+      </section>
+
+      <section class="modal-section" aria-labelledby="manage-heading">
+        <h3 class="modal-section__title" id="manage-heading">Manage this event</h3>
+        <p class="field__hint">Organizers can edit or delete this event with its passcode.</p>
+        <div class="button-row">
+          <button class="btn btn--outline" type="button" id="edit-event">Edit</button>
+          <button class="btn btn--outline-danger" type="button" id="delete-event">Delete</button>
+        </div>
+      </section>
     </div>
   </dialog>
 
-  <script src="js/browse.js"></script>
+  <!-- Passcode prompt for Edit and Delete -->
+  <dialog class="modal modal--small" id="passcode-modal" aria-labelledby="passcode-title"
+    aria-describedby="passcode-description">
+    <form class="form-grid" id="passcode-form">
+      <div class="modal__header">
+        <h2 class="modal__title" id="passcode-title">Enter passcode</h2>
+        <button class="modal__close" id="passcode-close" type="button" aria-label="Cancel">&times;</button>
+      </div>
+
+      <p class="modal__text" id="passcode-description"></p>
+
+      <div class="field">
+        <label class="field__label" for="passcode-input">Passcode</label>
+        <input class="input" type="password" id="passcode-input" name="passcode" required autofocus
+          autocomplete="current-password" aria-describedby="passcode-error">
+        <p class="field__error" id="passcode-error" role="alert"></p>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn--outline" type="button" id="passcode-cancel">Cancel</button>
+        <button class="btn btn--primary" type="submit" id="passcode-submit">Continue</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 
 </html>
