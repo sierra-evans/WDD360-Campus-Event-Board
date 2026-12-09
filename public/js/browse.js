@@ -1,242 +1,436 @@
-
 "use strict";
 
-// Get the elements from the HTML.
+/*
+ * Browse page: renders events from the API, shows details and RSVPs in a
+ * modal, and asks for the passcode before an event is edited or deleted.
+ * Uses helpers from js/api.js.
+ */
+
+// Page elements
 const eventGrid = document.querySelector("#event-grid");
 const eventStatus = document.querySelector("#event-status");
+const pageMessage = document.querySelector("#page-message");
 const searchInput = document.querySelector("#search");
 const categorySelect = document.querySelector("#category");
 
-// Get the modal elements.
+// Event details modal
 const eventModal = document.querySelector("#event-modal");
 const modalClose = document.querySelector("#modal-close");
+const modalTags = document.querySelector("#modal-tags");
 const modalTitle = document.querySelector("#modal-title");
-const modalCategory = document.querySelector("#modal-category");
 const modalDescription = document.querySelector("#modal-description");
 const modalDate = document.querySelector("#modal-date");
 const modalLocation = document.querySelector("#modal-location");
 const modalOrganizer = document.querySelector("#modal-organizer");
 const modalAttendance = document.querySelector("#modal-attendance");
 
-// Get the RSVP form elements.
+// RSVP form (inside the details modal)
 const rsvpForm = document.querySelector("#rsvp-form");
-const rsvpName = document.querySelector("#rsvp-name");
-const rsvpEmail = document.querySelector("#rsvp-email");
+const rsvpSubmit = document.querySelector("#rsvp-submit");
+const rsvpFull = document.querySelector("#rsvp-full");
 const rsvpStatus = document.querySelector("#rsvp-status");
 
-// Keep track of the events currently displayed.
+// Edit / Delete buttons and the passcode prompt
+const editButton = document.querySelector("#edit-event");
+const deleteButton = document.querySelector("#delete-event");
+const passcodeModal = document.querySelector("#passcode-modal");
+const passcodeForm = document.querySelector("#passcode-form");
+const passcodeTitle = document.querySelector("#passcode-title");
+const passcodeDescription = document.querySelector("#passcode-description");
+const passcodeInput = document.querySelector("#passcode-input");
+const passcodeError = document.querySelector("#passcode-error");
+const passcodeSubmit = document.querySelector("#passcode-submit");
+
+const SEARCH_DELAY_MS = 250;
+
 let currentEvents = [];
 let selectedEvent = null;
+let hasRsvped = false; // true once the visitor RSVPs to the open event
+let passcodeAction = null; // "edit" or "delete"
+let loadController = null;
+let searchTimer = null;
 
-// Escape event information before placing it in HTML.
-function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, (character) => {
-        const characters = {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        };
+/* ---------- DOM helpers ---------- */
 
-        return characters[character];
-    });
+function createElement(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) {
+        element.className = className;
+    }
+    if (text !== undefined) {
+        element.textContent = text;
+    }
+    return element;
 }
 
-// Fetch events from the API.
+const SVG_NS = "http://www.w3.org/2000/svg";
+const ICON_PATHS = {
+    clock: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M12 6v6l4 2"],
+    pin: ["M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z", "M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"]
+};
+
+function createIcon(name) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    for (const [attribute, value] of Object.entries({
+        width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+        "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true"
+    })) {
+        svg.setAttribute(attribute, value);
+    }
+    for (const d of ICON_PATHS[name]) {
+        const path = document.createElementNS(SVG_NS, "path");
+        path.setAttribute("d", d);
+        svg.append(path);
+    }
+    return svg;
+}
+
+function createTime(isoString) {
+    const time = createElement("time", "", formatDateTime(isoString));
+    time.dateTime = isoString;
+    return time;
+}
+
+function isFull(event) {
+    return event.rsvpCount >= event.capacity;
+}
+
+function createTags(event) {
+    const tags = [createElement("span", "tag", categoryLabel(event.category))];
+    if (isFull(event)) {
+        tags.push(createElement("span", "tag tag--full", "Full"));
+    }
+    return tags;
+}
+
+/** "12/30 going · 18 spots left" plus a progress bar; turns red when full. */
+function createAttendance(event) {
+    const full = isFull(event);
+    const spotsLeft = Math.max(event.capacity - event.rsvpCount, 0);
+
+    const wrapper = createElement("div", full ? "attendance attendance--full" : "attendance");
+
+    const summary = createElement("p");
+    summary.append(
+        createElement("strong", "", `${event.rsvpCount}/${event.capacity}`),
+        " going · ",
+        full ? "Full" : `${spotsLeft} ${spotsLeft === 1 ? "spot" : "spots"} left`
+    );
+
+    const progress = createElement("progress", full ? "progress progress--full" : "progress");
+    progress.max = event.capacity;
+    progress.value = Math.min(event.rsvpCount, event.capacity);
+    progress.setAttribute("aria-label", `${event.rsvpCount} of ${event.capacity} spots taken`);
+
+    wrapper.append(summary, progress);
+    return wrapper;
+}
+
+function setMessage(element, text, state = "") {
+    element.textContent = text;
+    element.dataset.state = state;
+}
+
+/* ---------- Event list ---------- */
+
+function createEventCard(event) {
+    const full = isFull(event);
+    const card = createElement("article", full ? "event-card event-card--full" : "event-card");
+
+    const tags = createElement("div", "tags");
+    tags.append(...createTags(event));
+
+    const meta = createElement("ul", "event-card__meta");
+    const when = createElement("li");
+    when.append(createIcon("clock"), createTime(event.startTime));
+    const where = createElement("li");
+    where.append(createIcon("pin"), createElement("span", "", event.location));
+    meta.append(when, where);
+
+    const button = createElement("button", `btn btn--block ${full ? "btn--outline" : "btn--primary"}`, "View details");
+    button.type = "button";
+    button.dataset.eventId = event.id;
+    button.append(createElement("span", "visually-hidden", ` for ${event.title}`));
+
+    card.append(
+        tags,
+        createElement("h2", "event-card__title", event.title),
+        meta,
+        createAttendance(event),
+        button
+    );
+
+    const item = createElement("li");
+    item.append(card);
+    return item;
+}
+
+function renderEvents(events) {
+    currentEvents = events;
+    eventGrid.replaceChildren(...events.map(createEventCard));
+
+    const filtered = searchInput.value.trim() || categorySelect.value;
+    if (events.length === 0) {
+        eventStatus.textContent = filtered ? "No events match your search." : "No upcoming events yet.";
+    } else {
+        eventStatus.textContent = `${events.length} upcoming ${events.length === 1 ? "event" : "events"}`;
+    }
+}
+
 async function loadEvents() {
+    // Cancel an older request so a slow response can't overwrite a newer one.
+    loadController?.abort();
+    loadController = new AbortController();
+
+    const params = new URLSearchParams();
+    const search = searchInput.value.trim();
+    if (search) {
+        params.set("search", search);
+    }
+    if (categorySelect.value) {
+        params.set("category", categorySelect.value);
+    }
+
+    eventStatus.textContent = "Loading events...";
+
     try {
-        eventStatus.textContent = "Loading events...";
-
-        const search = searchInput.value.trim();
-        const category = categorySelect.value;
-
-        // Build the API URL with the selected filters.
-        const params = new URLSearchParams();
-
-        if (search) {
-            params.append("search", search);
-        }
-
-        if (category) {
-            params.append("category", category);
-        }
-
-        const response = await fetch(`/api/events?${params.toString()}`);
-
-        if (!response.ok) {
-            throw new Error("Failed to load events.");
-        }
-
-        const data = await response.json();
-
-        displayEvents(data.events);
+        const data = await requestJSON(`/api/events?${params}`, { signal: loadController.signal });
+        renderEvents(data.events);
     } catch (error) {
+        if (error.name === "AbortError") {
+            return;
+        }
+        currentEvents = [];
+        eventGrid.replaceChildren();
         eventStatus.textContent = "Unable to load events. Please try again.";
         console.error(error);
     }
 }
 
-// Display the events on the page.
-function displayEvents(events) {
-    eventGrid.innerHTML = "";
+/** Swap in a fresh copy of one event, in the grid and in the open modal. */
+function updateEvent(updatedEvent) {
+    currentEvents = currentEvents.map((event) => (event.id === updatedEvent.id ? updatedEvent : event));
+    renderEvents(currentEvents);
 
-    // Save the events so the modal can find them later.
-    currentEvents = events;
-
-    if (events.length === 0) {
-        eventStatus.textContent = "No events found.";
-        return;
+    if (selectedEvent?.id === updatedEvent.id) {
+        selectedEvent = updatedEvent;
+        renderModalAttendance();
     }
-
-    eventStatus.textContent = "";
-
-    events.forEach((event) => {
-        const eventItem = document.createElement("li");
-
-        eventItem.innerHTML = `
-            <article class="event-card">
-                <div class="event-card__tags">
-                    <span class="tag">${escapeHTML(event.category)}</span>
-                </div>
-
-                <h2 class="event-card__title">${escapeHTML(event.title)}</h2>
-
-                <ul class="event-card__meta">
-                    <li>${escapeHTML(new Date(event.startTime).toLocaleString())}</li>
-                    <li>${escapeHTML(event.location)}</li>
-                </ul>
-
-                <div class="event-card__attendance">
-                    <p><strong>${event.rsvpCount}/${event.capacity}</strong> going</p>
-                    <progress
-                        class="progress"
-                        value="${event.rsvpCount}"
-                        max="${event.capacity}"
-                        aria-label="${event.rsvpCount} of ${event.capacity} spots taken">
-                    </progress>
-                </div>
-
-                <button
-                    class="btn btn--primary btn--block"
-                    type="button"
-                    data-event-id="${escapeHTML(event.id)}">
-                    View Details
-                </button>
-            </article>
-        `;
-
-        eventGrid.appendChild(eventItem);
-    });
 }
 
-// Open the modal with the selected event's information.
+function showPageMessage(text) {
+    pageMessage.textContent = text;
+}
+
+/* ---------- Details modal and RSVP ---------- */
+
+function renderModalAttendance() {
+    modalTags.replaceChildren(...createTags(selectedEvent));
+    modalAttendance.replaceChildren(createAttendance(selectedEvent));
+
+    // Once the visitor has RSVPed, keep their confirmation instead of the "full" notice.
+    const full = isFull(selectedEvent);
+    rsvpForm.hidden = full || hasRsvped;
+    rsvpFull.hidden = !full || hasRsvped;
+}
+
 function openEventModal(event) {
     selectedEvent = event;
+    hasRsvped = false;
 
     modalTitle.textContent = event.title;
-    modalCategory.textContent = event.category;
     modalDescription.textContent = event.description;
-    modalDate.textContent = new Date(event.startTime).toLocaleString();
+    modalDate.replaceChildren(createTime(event.startTime));
     modalLocation.textContent = event.location;
     modalOrganizer.textContent = event.organizerName;
-    modalAttendance.textContent = `${event.rsvpCount} of ${event.capacity} spots taken`;
 
-    // Reset the RSVP form when opening an event.
     rsvpForm.reset();
-    rsvpStatus.textContent = "";
-
-    // Re-enable the button for the newly opened event.
-    rsvpForm.querySelector('button[type="submit"]').disabled = false;
+    rsvpSubmit.disabled = false;
+    setMessage(rsvpStatus, "");
+    renderModalAttendance();
 
     eventModal.showModal();
 }
 
-// Listen for clicks on View Details buttons.
-eventGrid.addEventListener("click", (clickEvent) => {
-    const button = clickEvent.target.closest("[data-event-id]");
-
-    if (!button) {
-        return;
+/** Re-read the open event, e.g. after the server says it is full. */
+async function refreshSelectedEvent() {
+    try {
+        const data = await requestJSON(`/api/events/${encodeURIComponent(selectedEvent.id)}`);
+        updateEvent(data.event);
+    } catch (error) {
+        if (error.status === 404) {
+            handleMissingEvent();
+        }
     }
+}
 
-    const selectedEvent = currentEvents.find(
-        (event) => event.id === button.dataset.eventId
-    );
-
-    if (selectedEvent) {
-        openEventModal(selectedEvent);
-    }
-});
-
-// Close the modal when the close button is clicked.
-modalClose.addEventListener("click", () => {
+/** The open event was deleted by someone else. */
+function handleMissingEvent() {
+    passcodeModal.close();
     eventModal.close();
-});
+    showPageMessage("That event no longer exists. It may have been deleted.");
+    loadEvents();
+}
 
-// Close the modal when clicking outside its content.
-eventModal.addEventListener("click", (clickEvent) => {
-    if (clickEvent.target === eventModal) {
-        eventModal.close();
-    }
-});
-
-// Reload events when the user searches or changes categories.
-searchInput.addEventListener("input", loadEvents);
-categorySelect.addEventListener("change", loadEvents);
-
-// Submit an RSVP for the selected event.
-rsvpForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-
+rsvpForm.addEventListener("submit", async (submitEvent) => {
+    submitEvent.preventDefault();
     if (!selectedEvent) {
         return;
     }
 
+    const formData = new FormData(rsvpForm);
+    rsvpSubmit.disabled = true;
+    setMessage(rsvpStatus, "Submitting your RSVP...");
+
     try {
-        rsvpStatus.textContent = "Submitting your RSVP...";
+        const data = await requestJSON(`/api/events/${encodeURIComponent(selectedEvent.id)}/rsvp`, {
+            method: "POST",
+            body: { name: formData.get("name"), email: formData.get("email") }
+        });
 
-        const response = await fetch(
-            `/api/events/${selectedEvent.id}/rsvp`,
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    name: rsvpName.value,
-                    email: rsvpEmail.value
-                })
-            }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(
-                data.error || data.message || "Unable to submit your RSVP. Please try again."
-            );
-        }
-
-        // Update the selected event with the new attendance count.
-        selectedEvent = data.event;
-
-        // Update the attendance information in the modal.
-        modalAttendance.textContent =
-            `${selectedEvent.rsvpCount} of ${selectedEvent.capacity} spots taken`;
-
-        rsvpStatus.textContent = "Your RSVP was successful!";
-
-        // Reload the event cards to update their attendance counts.
-        await loadEvents();
-
-        // Keep the form from being submitted again.
-        rsvpForm.querySelector('button[type="submit"]').disabled = true;
-
+        hasRsvped = true;
+        updateEvent(data.event);
+        setMessage(rsvpStatus, "You're going! Your spot is saved.", "success");
     } catch (error) {
-        rsvpStatus.textContent = error.message;
+        setMessage(rsvpStatus, error.message, "error");
+        rsvpSubmit.disabled = false;
+
+        if (error.status === 404) {
+            handleMissingEvent();
+        } else if (error.status === 409) {
+            // Either a duplicate or the event filled up: refresh the count either way.
+            refreshSelectedEvent();
+        }
     }
 });
 
-// Load events when the page first opens.
+eventGrid.addEventListener("click", (clickEvent) => {
+    const button = clickEvent.target.closest("[data-event-id]");
+    const event = button && currentEvents.find((item) => item.id === button.dataset.eventId);
+    if (event) {
+        openEventModal(event);
+    }
+});
+
+modalClose.addEventListener("click", () => eventModal.close());
+
+/* ---------- Passcode prompt for Edit / Delete ---------- */
+
+function openPasscodeModal(action) {
+    passcodeAction = action;
+    passcodeForm.reset();
+    setPasscodeError("");
+    passcodeSubmit.disabled = false;
+
+    if (action === "delete") {
+        passcodeTitle.textContent = "Delete event";
+        passcodeDescription.textContent =
+            `Enter the passcode for "${selectedEvent.title}" to delete it. ` +
+            "Its RSVPs are deleted too, and this can't be undone.";
+        passcodeSubmit.textContent = "Delete event";
+        passcodeSubmit.className = "btn btn--danger";
+    } else {
+        passcodeTitle.textContent = "Edit event";
+        passcodeDescription.textContent = `Enter the passcode for "${selectedEvent.title}" to edit it.`;
+        passcodeSubmit.textContent = "Continue";
+        passcodeSubmit.className = "btn btn--primary";
+    }
+
+    passcodeModal.showModal();
+}
+
+function setPasscodeError(text) {
+    passcodeError.textContent = text;
+    if (text) {
+        passcodeInput.setAttribute("aria-invalid", "true");
+    } else {
+        passcodeInput.removeAttribute("aria-invalid");
+    }
+}
+
+editButton.addEventListener("click", () => openPasscodeModal("edit"));
+deleteButton.addEventListener("click", () => openPasscodeModal("delete"));
+
+passcodeForm.addEventListener("submit", async (submitEvent) => {
+    submitEvent.preventDefault();
+
+    const event = selectedEvent;
+    const eventPath = `/api/events/${encodeURIComponent(event.id)}`;
+    // Sent exactly as typed: passcodes are case-sensitive and not trimmed.
+    const passcode = passcodeInput.value;
+
+    passcodeSubmit.disabled = true;
+    setPasscodeError("");
+
+    try {
+        if (passcodeAction === "delete") {
+            await requestJSON(eventPath, { method: "DELETE", body: { passcode } });
+            passcodeModal.close();
+            eventModal.close();
+            showPageMessage(`"${event.title}" was deleted.`);
+            loadEvents();
+        } else {
+            await requestJSON(`${eventPath}/verify`, { method: "POST", body: { passcode } });
+            sessionStorage.setItem(passcodeStorageKey(event.id), passcode);
+            window.location.href = `edit.html?id=${encodeURIComponent(event.id)}`;
+        }
+    } catch (error) {
+        passcodeSubmit.disabled = false;
+
+        if (error.status === 404) {
+            handleMissingEvent();
+        } else if (error.status === 403) {
+            setPasscodeError("That passcode is incorrect.");
+            passcodeInput.select();
+        } else if (error.status === 401) {
+            setPasscodeError("Enter the event's passcode.");
+            passcodeInput.focus();
+        } else {
+            setPasscodeError(error.message);
+        }
+    }
+});
+
+for (const id of ["#passcode-cancel", "#passcode-close"]) {
+    document.querySelector(id).addEventListener("click", () => passcodeModal.close());
+}
+
+/* ---------- Shared modal behavior ---------- */
+
+// Clicking the backdrop closes a modal. A backdrop click targets the dialog
+// itself, but so does a click on the dialog's padding, so check the position too.
+for (const dialog of [eventModal, passcodeModal]) {
+    dialog.addEventListener("click", (clickEvent) => {
+        if (clickEvent.target !== dialog) {
+            return;
+        }
+        const box = dialog.getBoundingClientRect();
+        const inside =
+            clickEvent.clientX >= box.left && clickEvent.clientX <= box.right &&
+            clickEvent.clientY >= box.top && clickEvent.clientY <= box.bottom;
+        if (!inside) {
+            dialog.close();
+        }
+    });
+}
+
+/* ---------- Filters and first load ---------- */
+
+searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadEvents, SEARCH_DELAY_MS);
+});
+
+categorySelect.addEventListener("change", () => {
+    clearTimeout(searchTimer);
+    loadEvents();
+});
+
+// A message left by another page, such as "Event updated" from the Edit page.
+const flash = sessionStorage.getItem(FLASH_STORAGE_KEY);
+if (flash) {
+    sessionStorage.removeItem(FLASH_STORAGE_KEY);
+    showPageMessage(flash);
+}
+
 loadEvents();
