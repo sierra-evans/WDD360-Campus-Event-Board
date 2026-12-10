@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="css/styles.css">
-  <script src="js/create.js" defer></script>
+  <script type="module" src="js/create.js"></script>
 </head>
 <body>
   <header class="site-header">
@@ -30,9 +30,11 @@
   <main class="page container--narrow container">
     <section class="form-card" aria-labelledby="form-title">
       <h1 class="form-card__title" id="form-title">Create Event</h1>
-      <p class="form-card__subtitle">Fill in the details below to add a new event.</p>
+      <p class="form-card__subtitle" id="form-subtitle">Fill in the details below to add a new event.</p>
 
-      <form id="event-form" class="form-grid" action="#" method="post">
+      <form id="event-form" class="form-grid">
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+
         <div class="field">
           <label class="field__label" for="title">Event Title</label>
           <input class="input" type="text" id="title" name="title" maxlength="100" required placeholder="Give your event a name">
@@ -86,7 +88,7 @@
 
         <div class="form-actions">
           <a class="btn btn--outline" href="index.html">Cancel</a>
-          <button class="btn btn--primary" type="submit">Save Event</button>
+          <button class="btn btn--primary" type="submit" id="submit-button">Save Event</button>
         </div>
       </form>
     </section>
