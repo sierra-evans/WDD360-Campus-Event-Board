@@ -5,15 +5,25 @@
  */
 
 import { ApiError, createEvent, getEvent, updateEvent } from "./api.js";
+import { attachValidation, textCheck } from "./validation.js";
 
 const form = document.querySelector("#event-form");
 const formError = document.querySelector("#form-error");
 const submitButton = document.querySelector("#submit-button");
 const startTimeInput = document.querySelector("#startTime");
+const capacityHint = document.querySelector("#capacity-hint");
 
 const eventId = new URLSearchParams(window.location.search).get("id");
 const isEdit = eventId !== null;
-const submitLabel = submitButton.textContent;
+const submitLabel = isEdit ? "Save Changes" : submitButton.textContent;
+
+const CATEGORIES = ["academic", "social", "tech", "sports", "arts", "other"];
+const MIN_PASSCODE_LENGTH = 4;
+const MAX_PASSCODE_BYTES = 72; // bcrypt ignores anything past 72 bytes
+
+// Filled in edit mode from the loaded event
+let loadedStartValue = "";
+let rsvpCount = 0;
 
 /* ---------- helpers ---------- */
 
@@ -23,72 +33,86 @@ function toLocalInputValue(date) {
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 }
 
-function setBusy(isBusy) {
+function setBusy(isBusy, label = "Saving…") {
   submitButton.disabled = isBusy;
-  submitButton.textContent = isBusy ? "Saving…" : submitLabel;
+  submitButton.textContent = isBusy ? label : submitLabel;
   form.setAttribute("aria-busy", String(isBusy));
 }
 
-function showFormError(message) {
-  formError.textContent = message;
-  formError.hidden = false;
-}
+/* ---------- validation rules (mirror the API's rules) ---------- */
 
-function setFieldError(name, message) {
-  const input = form.elements[name];
-  const field = input.closest(".field");
+const validation = attachValidation(
+  form,
+  {
+    title: textCheck({ missing: "Enter a title for your event.", label: "Title", max: 100 }),
 
-  let errorEl = field.querySelector(".field__error");
-  if (!errorEl) {
-    errorEl = document.createElement("p");
-    errorEl.className = "field__error";
-    errorEl.id = `${name}-error`;
-    field.append(errorEl);
-  }
-  errorEl.textContent = message;
+    category(value) {
+      if (value === "") return "Choose a category.";
+      if (!CATEGORIES.includes(value)) return "Choose a category from the list.";
+      return "";
+    },
 
-  const describedBy = new Set((input.getAttribute("aria-describedby") ?? "").split(" "));
-  describedBy.delete("");
-  describedBy.add(errorEl.id);
-  input.setAttribute("aria-describedby", [...describedBy].join(" "));
-  input.setAttribute("aria-invalid", "true");
-}
+    startTime(value, input) {
+      if (input.validity.badInput) return "Enter a complete date and time.";
+      if (value === "") return "Choose the date and time your event starts.";
+      const start = new Date(value);
+      if (Number.isNaN(start.getTime())) return "Enter a valid date and time.";
+      // An existing event can keep its original time; any new time must be upcoming.
+      const unchanged = isEdit && value === loadedStartValue;
+      if (!unchanged && start <= new Date()) return "Choose a date and time in the future.";
+      return "";
+    },
 
-function clearErrors() {
-  formError.hidden = true;
-  formError.textContent = "";
+    location: textCheck({ missing: "Enter where the event is happening.", label: "Location", max: 200 }),
 
-  for (const errorEl of form.querySelectorAll(".field__error")) {
-    const input = errorEl.closest(".field").querySelector("[name]");
-    const remaining = (input.getAttribute("aria-describedby") ?? "")
-      .split(" ")
-      .filter((id) => id && id !== errorEl.id);
-    if (remaining.length > 0) input.setAttribute("aria-describedby", remaining.join(" "));
-    else input.removeAttribute("aria-describedby");
-    errorEl.remove();
-  }
-  for (const input of form.querySelectorAll("[aria-invalid]")) {
-    input.removeAttribute("aria-invalid");
-  }
-}
+    capacity(value, input) {
+      if (input.validity.badInput) return "Capacity must be a number, like 30.";
+      if (value.trim() === "") return "Enter the most people who can attend.";
+      const capacity = Number(value);
+      if (!Number.isInteger(capacity)) return "Capacity must be a whole number.";
+      if (capacity < 1) return "Capacity must be at least 1.";
+      if (capacity < rsvpCount) {
+        return `${rsvpCount} ${rsvpCount === 1 ? "person has" : "people have"} already RSVP'd, so capacity can't be lower than ${rsvpCount}.`;
+      }
+      return "";
+    },
+
+    organizerName: textCheck({ missing: "Enter your name or group.", label: "Organizer", max: 100 }),
+
+    passcode(value) {
+      if (isEdit) return value === "" ? "Enter the event passcode to save your changes." : "";
+      if (value === "") return "Set a passcode for this event.";
+      if (value.length < MIN_PASSCODE_LENGTH) {
+        return `Passcode must be at least ${MIN_PASSCODE_LENGTH} characters.`;
+      }
+      if (new TextEncoder().encode(value).length > MAX_PASSCODE_BYTES) {
+        return `Passcode is too long. Use ${MAX_PASSCODE_BYTES} characters or fewer.`;
+      }
+      return "";
+    },
+
+    description: textCheck({ missing: "Tell people what to expect.", label: "Description", max: 2000 }),
+  },
+  { summary: formError }
+);
 
 function showApiError(error) {
   if (!(error instanceof ApiError)) {
     console.error(error);
-    showFormError("Something went wrong. Please try again.");
+    validation.showSummary("Something went wrong. Please try again.");
     return;
   }
 
-  const fieldNames = Object.keys(error.details).filter((name) => form.elements[name]);
-  for (const name of fieldNames) setFieldError(name, error.details[name]);
-
   if (error.status === 401 || error.status === 403) {
-    setFieldError("passcode", error.message); // missing / incorrect passcode
-  } else {
-    showFormError(error.message); // e.g. "Please fix the highlighted fields."
+    validation.setFieldError("passcode", error.message); // missing / incorrect passcode
+    form.elements.passcode.focus();
+    form.elements.passcode.select();
+    return;
   }
 
-  form.querySelector('[aria-invalid="true"]')?.focus();
+  const shown = validation.showServerErrors(error.details);
+  validation.showSummary(error.message); // e.g. "Please fix the highlighted fields."
+  if (shown === 0) formError.focus();
 }
 
 /* ---------- form data ---------- */
@@ -98,7 +122,11 @@ function readForm() {
   return {
     passcode,
     fields: {
-      ...fields,
+      title: fields.title.trim(),
+      category: fields.category,
+      location: fields.location.trim(),
+      organizerName: fields.organizerName.trim(),
+      description: fields.description.trim(),
       capacity: Number(fields.capacity),
       // send an absolute instant so the server doesn't guess the user's timezone
       startTime: new Date(fields.startTime).toISOString(),
@@ -110,7 +138,15 @@ function fillForm(event) {
   for (const name of ["title", "category", "location", "capacity", "organizerName", "description"]) {
     form.elements[name].value = event[name] ?? "";
   }
-  startTimeInput.value = toLocalInputValue(new Date(event.startTime));
+  loadedStartValue = toLocalInputValue(new Date(event.startTime));
+  startTimeInput.value = loadedStartValue;
+
+  // The API rejects a capacity below the RSVP count, so say so up front.
+  rsvpCount = event.rsvpCount ?? 0;
+  form.elements.capacity.min = Math.max(1, rsvpCount);
+  if (rsvpCount > 0) {
+    capacityHint.textContent = `${rsvpCount} ${rsvpCount === 1 ? "person has" : "people have"} RSVP'd, so capacity can't go below ${rsvpCount}.`;
+  }
 }
 
 /* ---------- mode setup ---------- */
@@ -125,6 +161,7 @@ async function setUpEditMode() {
     "The passcode you set when you created this event.";
   form.elements.passcode.placeholder = "Enter the event passcode";
   form.elements.passcode.autocomplete = "current-password";
+  form.elements.passcode.removeAttribute("minlength");
 
   // The details dialog verified the passcode already; use it once, then forget it.
   try {
@@ -136,35 +173,31 @@ async function setUpEditMode() {
   } catch {
     // storage unavailable: the user can type the passcode instead
   }
-  submitButton.textContent = "Save Changes";
 
-  setBusy(true);
-  submitButton.textContent = "Loading…";
+  setBusy(true, "Loading…");
   try {
     const data = await getEvent(eventId);
     fillForm(data.event ?? data); // works whether the API wraps the event or not
-    submitButton.textContent = "Save Changes";
-    submitButton.disabled = false;
-    form.removeAttribute("aria-busy");
+    setBusy(false);
   } catch (error) {
-    showApiError(error); // leaves the button disabled – nothing to save
-    submitButton.textContent = "Save Changes";
+    showApiError(error);
+    submitButton.textContent = submitLabel; // stays disabled: there's nothing to save
   }
 }
 
 if (isEdit) {
   setUpEditMode();
 } else {
-  startTimeInput.min = toLocalInputValue(new Date()); // no past start times for new events
+  startTimeInput.min = toLocalInputValue(new Date()); // the date picker greys out past days
 }
 
 /* ---------- submit ---------- */
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  clearErrors();
-  setBusy(true);
+  if (!validation.validate()) return;
 
+  setBusy(true);
   try {
     const { passcode, fields } = readForm();
     if (isEdit) {
@@ -174,7 +207,7 @@ form.addEventListener("submit", async (event) => {
     }
     window.location.assign("index.html");
   } catch (error) {
-    showApiError(error);
     setBusy(false);
+    showApiError(error);
   }
 });
