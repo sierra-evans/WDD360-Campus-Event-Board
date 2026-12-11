@@ -125,6 +125,17 @@ async function setUpEditMode() {
     "The passcode you set when you created this event.";
   form.elements.passcode.placeholder = "Enter the event passcode";
   form.elements.passcode.autocomplete = "current-password";
+
+  // The details dialog verified the passcode already; use it once, then forget it.
+  try {
+    const verifiedPasscode = sessionStorage.getItem(`passcode:${eventId}`);
+    if (verifiedPasscode) {
+      form.elements.passcode.value = verifiedPasscode;
+      sessionStorage.removeItem(`passcode:${eventId}`);
+    }
+  } catch {
+    // storage unavailable: the user can type the passcode instead
+  }
   submitButton.textContent = "Save Changes";
 
   setBusy(true);

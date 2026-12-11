@@ -37,6 +37,13 @@ async function request(path, { method = "GET", body, passcode } = {}) {
   return data;
 }
 
+export function listEvents({ search = "", category = "" } = {}) {
+  const params = new URLSearchParams();
+  if (search) params.set("search", search);
+  if (category) params.set("category", category);
+  const query = params.toString();
+  return request(query ? `?${query}` : "");
+}
 export const getEvent = (id) => request(`/${id}`);
 export const createEvent = (event) => request("", { method: "POST", body: event });
 export const verifyPasscode = (id, passcode) =>

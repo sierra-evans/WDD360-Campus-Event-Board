@@ -1,0 +1,263 @@
+/**
+ * Event details dialog: shows one event, lets students RSVP, and lets the
+ * organizer edit or delete it after entering the event passcode.
+ *
+ * Usage:  const dialog = initEventDialog({ onChange: refreshList });
+ *         dialog.open(eventId);
+ */
+
+import { ApiError, deleteEvent, getEvent, rsvpToEvent, verifyPasscode } from "./api.js";
+import { formatCategory, formatStart } from "./format.js";
+
+const SUBMIT_LABELS = { edit: "Edit event", delete: "Delete event" };
+const PROMPTS = {
+  edit: "Enter the event passcode to edit",
+  delete: "Enter the event passcode to delete this event and its RSVPs",
+};
+
+export function initEventDialog({ onChange = () => {} } = {}) {
+  const dialog = document.querySelector("#event-dialog");
+  const $ = (selector) => dialog.querySelector(selector);
+
+  const statusEl = $("[data-dialog-status]");
+  const contentEl = $("[data-dialog-content]");
+  const progress = $("[data-d-progress]");
+
+  const rsvpForm = $("#rsvp-form");
+  const rsvpMessage = $("[data-rsvp-message]");
+  const fullNotice = $("[data-rsvp-full]");
+
+  const organizerActions = $("[data-organizer-actions]");
+  const passcodeForm = $("#passcode-form");
+  const passcodeInput = $("#dialog-passcode");
+  const passcodePrompt = $("[data-passcode-prompt]");
+  const passcodeError = $("[data-passcode-error]");
+  const passcodeSubmit = $("[data-passcode-submit]");
+
+  let currentEvent = null;
+  let pendingAction = null; // "edit" | "delete" while the passcode form is open
+  let openToken = 0; // ignores a slow response if the user opened another event
+
+  /* ---------- small helpers ---------- */
+
+  function setMessage(element, text, type) {
+    element.textContent = text;
+    element.className = `message message--${type}`;
+    element.hidden = false;
+  }
+
+  function clearMessage(element) {
+    element.hidden = true;
+    element.textContent = "";
+  }
+
+  /* ---------- rendering ---------- */
+
+  function renderEvent(event) {
+    const isFull = event.rsvpCount >= event.capacity;
+    const start = new Date(event.startTime);
+
+    // textContent everywhere: event text comes from users
+    $("[data-d-category]").textContent = formatCategory(event.category);
+    $("[data-d-title]").textContent = event.title;
+    $("[data-d-location]").textContent = event.location;
+    $("[data-d-organizer]").textContent = event.organizerName;
+    $("[data-d-description]").textContent = event.description;
+
+    const timeEl = $("[data-d-time]");
+    timeEl.dateTime = start.toISOString();
+    timeEl.textContent = formatStart(start, { alwaysShowMinutes: true });
+
+    $("[data-d-count]").textContent = event.rsvpCount;
+    $("[data-d-capacity]").textContent = event.capacity;
+    progress.max = event.capacity;
+    progress.value = Math.min(event.rsvpCount, event.capacity);
+    progress.classList.toggle("progress--full", isFull);
+    progress.setAttribute(
+      "aria-label",
+      isFull ? "Event is full" : `${event.rsvpCount} of ${event.capacity} spots taken`
+    );
+
+    rsvpForm.hidden = isFull;
+    fullNotice.hidden = !isFull;
+  }
+
+  /* ---------- organizer passcode form ---------- */
+
+  function setPasscodeBusy(isBusy) {
+    passcodeSubmit.disabled = isBusy;
+    if (pendingAction) {
+      passcodeSubmit.textContent = isBusy ? "Checking…" : SUBMIT_LABELS[pendingAction];
+    }
+  }
+
+  function clearPasscodeError() {
+    passcodeError.hidden = true;
+    passcodeError.textContent = "";
+    passcodeInput.removeAttribute("aria-invalid");
+  }
+
+  function showPasscodeForm(action) {
+    pendingAction = action;
+    passcodePrompt.textContent = PROMPTS[action];
+    passcodeSubmit.textContent = SUBMIT_LABELS[action];
+    passcodeSubmit.classList.toggle("btn--danger", action === "delete");
+    passcodeSubmit.classList.toggle("btn--primary", action !== "delete");
+    organizerActions.hidden = true;
+    passcodeForm.hidden = false;
+    passcodeInput.focus();
+  }
+
+  function hidePasscodeForm() {
+    setPasscodeBusy(false);
+    pendingAction = null;
+    passcodeForm.reset(); // never leave a typed passcode sitting in the page
+    clearPasscodeError();
+    passcodeForm.hidden = true;
+    organizerActions.hidden = false;
+  }
+
+  function showPasscodeError(error) {
+    passcodeError.textContent =
+      error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
+    passcodeError.hidden = false;
+    passcodeInput.setAttribute("aria-invalid", "true");
+    passcodeInput.focus();
+    passcodeInput.select();
+  }
+
+  /** Hands the verified passcode to the edit page for one page load only. */
+  function stashPasscode(eventId, passcode) {
+    try {
+      sessionStorage.setItem(`passcode:${eventId}`, passcode);
+    } catch {
+      // storage unavailable: the edit page will just ask for the passcode again
+    }
+  }
+
+  /* ---------- opening / closing ---------- */
+
+  function resetState() {
+    clearMessage(rsvpMessage);
+    rsvpForm.reset();
+    hidePasscodeForm();
+  }
+
+  async function open(eventId) {
+    if (dialog.open) return;
+
+    const token = ++openToken;
+    currentEvent = null;
+    resetState();
+    contentEl.hidden = true;
+    statusEl.textContent = "Loading event…";
+    statusEl.hidden = false;
+    dialog.showModal();
+
+    try {
+      const data = await getEvent(eventId);
+      if (token !== openToken) return;
+      currentEvent = data.event ?? data; // works whether the API wraps the event or not
+      renderEvent(currentEvent);
+      statusEl.hidden = true;
+      contentEl.hidden = false;
+    } catch (error) {
+      if (token !== openToken) return;
+      statusEl.textContent =
+        error instanceof ApiError ? error.message : "Couldn't load this event. Please try again.";
+    }
+  }
+
+  $("[data-dialog-close]").addEventListener("click", () => dialog.close());
+
+  // Clicking the dimmed backdrop (outside the panel) closes the dialog
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+
+  dialog.addEventListener("close", () => {
+    openToken += 1;
+    currentEvent = null;
+    resetState();
+  });
+
+  /* ---------- RSVP ---------- */
+
+  function showRsvpError(error) {
+    if (!(error instanceof ApiError)) {
+      console.error(error);
+      setMessage(rsvpMessage, "Something went wrong. Please try again.", "error");
+      return;
+    }
+
+    const fieldMessages = Object.values(error.details);
+    setMessage(rsvpMessage, fieldMessages.length > 0 ? fieldMessages.join(" ") : error.message, "error");
+
+    // 409 with no field details means the event filled up while the dialog was open
+    if (error.status === 409 && fieldMessages.length === 0) {
+      currentEvent.rsvpCount = currentEvent.capacity;
+      renderEvent(currentEvent);
+      onChange();
+    }
+  }
+
+  rsvpForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearMessage(rsvpMessage);
+
+    const submitButton = rsvpForm.querySelector('[type="submit"]');
+    const formData = new FormData(rsvpForm);
+    const name = formData.get("name").trim();
+    const email = formData.get("email").trim();
+
+    submitButton.disabled = true;
+    try {
+      const result = await rsvpToEvent(currentEvent._id, { name, email });
+      currentEvent.rsvpCount = result?.rsvpCount ?? currentEvent.rsvpCount + 1;
+      renderEvent(currentEvent);
+      rsvpForm.reset();
+      setMessage(rsvpMessage, `You're on the list, ${name}! See you there.`, "success");
+      onChange(); // refresh the cards behind the dialog
+    } catch (error) {
+      showRsvpError(error);
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
+
+  /* ---------- Edit / Delete (passcode required) ---------- */
+
+  organizerActions.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]");
+    if (button) showPasscodeForm(button.dataset.action);
+  });
+
+  $("[data-passcode-cancel]").addEventListener("click", hidePasscodeForm);
+
+  passcodeForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearPasscodeError();
+
+    const passcode = passcodeInput.value;
+    const eventId = currentEvent._id;
+    setPasscodeBusy(true);
+
+    try {
+      if (pendingAction === "delete") {
+        await deleteEvent(eventId, passcode);
+        dialog.close();
+        onChange();
+        return;
+      }
+
+      await verifyPasscode(eventId, passcode); // 401 missing / 403 wrong
+      stashPasscode(eventId, passcode);
+      window.location.assign(`create.html?id=${encodeURIComponent(eventId)}`);
+    } catch (error) {
+      showPasscodeError(error);
+      setPasscodeBusy(false);
+    }
+  });
+
+  return { open };
+}
