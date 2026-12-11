@@ -27,6 +27,7 @@ export function initEventDialog({ onChange = () => { } } = {}) {
   const rsvpForm = $("#rsvp-form");
   const rsvpMessage = $("[data-rsvp-message]");
   const fullNotice = $("[data-rsvp-full]");
+  const fullNoticeText = fullNotice.textContent; // the original "event is full" wording
 
   const organizerActions = $("[data-organizer-actions]");
   const passcodeForm = $("#passcode-form");
@@ -90,8 +91,14 @@ export function initEventDialog({ onChange = () => { } } = {}) {
       isFull ? "Event is full" : `${event.rsvpCount} of ${event.capacity} spots taken`
     );
 
-    rsvpForm.hidden = isFull;
-    fullNotice.hidden = !isFull;
+    // RSVPs are closed once the event is full or has started, so don't show the form at all.
+    const hasStarted = start <= new Date();
+    const rsvpsClosed = isFull || hasStarted;
+    rsvpForm.hidden = rsvpsClosed;
+    fullNotice.hidden = !rsvpsClosed;
+    fullNotice.textContent = hasStarted
+      ? "RSVPs are closed for this event because it has already started."
+      : fullNoticeText;
   }
 
   /* ---------- organizer passcode form ---------- */
