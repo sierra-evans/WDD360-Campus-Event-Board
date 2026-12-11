@@ -12,6 +12,8 @@ const router = express.Router();
 
 const SALT_ROUNDS = 10;
 const MIN_PASSCODE_LENGTH = 4;
+const FULL_MESSAGE = "Sorry, this event is full.";
+const CLOSED_MESSAGE = "RSVPs are closed for this event.";
 
 // Whitelist: clients can never set passcodeHash, createdAt, _id, etc.
 const EVENT_FIELDS = [
@@ -196,9 +198,15 @@ router.post(
       return res.status(404).json({ error: "Event not found." });
     }
 
-    const rsvpCount = await Rsvp.countDocuments({ event: event._id });
-    if (rsvpCount >= event.capacity) {
-      return res.status(409).json({ error: "Sorry, this event is full." });
+    // No RSVPs once the event has started.
+    if (event.startTime <= new Date()) {
+      return res.status(409).json({ error: CLOSED_MESSAGE });
+    }
+
+    // Quick check so a full event doesn't write anything.
+    const before = await Rsvp.countDocuments({ event: event._id });
+    if (before >= event.capacity) {
+      return res.status(409).json({ error: FULL_MESSAGE });
     }
 
     // Duplicates are caught by the unique (event, email) index → 409 in handle()
@@ -208,7 +216,16 @@ router.post(
       email: req.body.email,
     });
 
-    res.status(201).json({ rsvp, rsvpCount: rsvpCount + 1 });
+    // Count again after saving: two people can both pass the check above
+    // for the last spot. If we went over, undo our own RSVP.
+    const rsvpCount = await Rsvp.countDocuments({ event: event._id });
+    if (rsvpCount > event.capacity) {
+      await Rsvp.deleteOne({ _id: rsvp._id });
+      return res.status(409).json({ error: FULL_MESSAGE });
+    }
+
+    // Names and emails are not sent back.
+    res.status(201).json({ rsvpCount });
   })
 );
 
