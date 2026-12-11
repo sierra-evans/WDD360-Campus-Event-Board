@@ -2,7 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const Event = require('../models/Event');
-const RSVP = require('../models/RSVP');
+const RSVP = require('../models/Rsvp');
 
 const router = express.Router();
 
