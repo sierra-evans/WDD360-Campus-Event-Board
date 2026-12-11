@@ -1,12 +1,9 @@
 # API Contract
 
-**Status: Proposed.** Becomes the agreed contract once everyone has checked off:
-
-- [ ] Sierra Evans
+**Status: Agreed.** 
+- [x] Sierra Evans
 - [x] Hunter Evans
-- [ ] Joseph Calvin
-
-After that, change the API by changing this file in the same pull request.
+- [x] Joseph Calvin
 
 ## Endpoints
 
@@ -79,6 +76,13 @@ Wherever a response below says `Event`, it means this object:
 ## GET /api/events
 
 Returns events whose `startTime` is now or later, soonest first.
+
+Query parameters (all optional):
+
+| Param | Description |
+| --- | --- |
+| `search` | Keyword to match against events (case-insensitive) |
+| `category` | Only return events in this category. An unknown category returns 400. |
 
 **200**: returns `{ "events": Event[] }`. With no upcoming events:
 
