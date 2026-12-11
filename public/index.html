@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,13 +12,20 @@
   <link rel="stylesheet" href="css/styles.css">
   <link rel="stylesheet" href="css/dialog.css">
   <script type="module" src="js/browse.js"></script>
+  <script src="js/api.js" defer></script>
+  <script src="js/browse.js" defer></script>
 </head>
+
 <body>
   <header class="site-header">
     <nav class="site-nav container" aria-label="Main">
       <a class="brand" href="index.html">
         <span class="brand__icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
         </span>
         Campus Events
       </a>
@@ -32,9 +40,16 @@
     <h1 class="visually-hidden">Browse events</h1>
 
     <form class="filter-bar" id="filters" role="search" action="#">
+    <p class="notice notice--success" id="page-message" role="status"></p>
+
+    <form class="filter-bar" role="search" action="#" onsubmit="return false">
       <div class="search-field">
         <label class="visually-hidden" for="search">Search events</label>
-        <svg class="search-field__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <svg class="search-field__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
         <input class="input" type="search" id="search" name="search" placeholder="Search events...">
       </div>
 
@@ -169,5 +184,103 @@
       </article>
     </li>
   </template>
+    <p class="results-status" id="event-status" role="status">Loading events...</p>
+
+    <!-- Cards are built by js/browse.js from GET /api/events. -->
+    <ul class="event-grid" id="event-grid" aria-label="Events"></ul>
+  </main>
+
+  <!-- Event details -->
+  <dialog class="modal" id="event-modal" aria-labelledby="modal-title">
+    <div class="modal__header">
+      <div class="modal__heading">
+        <div class="tags" id="modal-tags"></div>
+        <h2 class="modal__title" id="modal-title">Event details</h2>
+      </div>
+      <button class="modal__close" id="modal-close" type="button" aria-label="Close event details">&times;</button>
+    </div>
+
+    <div class="modal__content">
+      <p class="event-description" id="modal-description"></p>
+
+      <dl class="event-details">
+        <div>
+          <dt>When</dt>
+          <dd id="modal-date"></dd>
+        </div>
+        <div>
+          <dt>Where</dt>
+          <dd id="modal-location"></dd>
+        </div>
+        <div>
+          <dt>Organizer</dt>
+          <dd id="modal-organizer"></dd>
+        </div>
+      </dl>
+
+      <div id="modal-attendance"></div>
+
+      <section class="modal-section" aria-labelledby="rsvp-heading">
+        <h3 class="modal-section__title" id="rsvp-heading">Attend this event</h3>
+
+        <p class="notice notice--danger" id="rsvp-full" hidden>This event is full. No more RSVPs can be accepted.</p>
+
+        <form class="form-grid" id="rsvp-form">
+          <div class="form-row">
+            <div class="field">
+              <label class="field__label" for="rsvp-name">Your name</label>
+              <input class="input" type="text" id="rsvp-name" name="name" maxlength="100" required
+                autocomplete="name">
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="rsvp-email">Your email</label>
+              <input class="input" type="email" id="rsvp-email" name="email" maxlength="254" required
+                autocomplete="email">
+            </div>
+          </div>
+
+          <button class="btn btn--primary" type="submit" id="rsvp-submit">RSVP</button>
+        </form>
+
+        <p class="form-message" id="rsvp-status" role="status"></p>
+      </section>
+
+      <section class="modal-section" aria-labelledby="manage-heading">
+        <h3 class="modal-section__title" id="manage-heading">Manage this event</h3>
+        <p class="field__hint">Organizers can edit or delete this event with its passcode.</p>
+        <div class="button-row">
+          <button class="btn btn--outline" type="button" id="edit-event">Edit</button>
+          <button class="btn btn--outline-danger" type="button" id="delete-event">Delete</button>
+        </div>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- Passcode prompt for Edit and Delete -->
+  <dialog class="modal modal--small" id="passcode-modal" aria-labelledby="passcode-title"
+    aria-describedby="passcode-description">
+    <form class="form-grid" id="passcode-form">
+      <div class="modal__header">
+        <h2 class="modal__title" id="passcode-title">Enter passcode</h2>
+        <button class="modal__close" id="passcode-close" type="button" aria-label="Cancel">&times;</button>
+      </div>
+
+      <p class="modal__text" id="passcode-description"></p>
+
+      <div class="field">
+        <label class="field__label" for="passcode-input">Passcode</label>
+        <input class="input" type="password" id="passcode-input" name="passcode" required autofocus
+          autocomplete="current-password" aria-describedby="passcode-error">
+        <p class="field__error" id="passcode-error" role="alert"></p>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn btn--outline" type="button" id="passcode-cancel">Cancel</button>
+        <button class="btn btn--primary" type="submit" id="passcode-submit">Continue</button>
+      </div>
+    </form>
+  </dialog>
 </body>
+
 </html>

@@ -1,6 +1,8 @@
 /* ==========================================================================
-   Campus Event Board – styles
-   Structure: tokens → base → layout → components → utilities
+   Campus Event Board – shared styles for every page
+   Structure: tokens → base → layout → components → utilities → larger screens
+   Mobile first: base rules target small screens; the media queries at the
+   end widen the layout.
    ========================================================================== */
 
 /* ---------- Design tokens ---------- */
@@ -13,8 +15,12 @@
   --color-text: #1c1d2b;
   --color-text-muted: #5b5d72;
   --color-border: #c9cade;
+  --color-border-hover: #9c9eb8;
   --color-danger: #b42318;
+  --color-danger-dark: #912018;
   --color-danger-tint: #fde8e6;
+  --color-success: #067647;
+  --color-success-tint: #dcfae6;
 
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
@@ -38,6 +44,7 @@
   --radius-pill: 999px;
 
   --shadow-card: 0 1px 2px rgb(28 29 43 / 8%), 0 4px 14px rgb(28 29 43 / 6%);
+  --shadow-modal: 0 8px 32px rgb(28 29 43 / 24%);
   --container-wide: 64rem;
   --container-narrow: 36rem;
 }
@@ -59,7 +66,10 @@ body {
   background: var(--color-bg);
 }
 
-h1, h2, h3, p {
+h1,
+h2,
+h3,
+p {
   margin: 0;
 }
 
@@ -86,6 +96,11 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Classes that set display (like .btn) would otherwise beat the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
 /* ---------- Layout ---------- */
 .container {
   width: min(100% - 2rem, var(--container-wide));
@@ -97,7 +112,7 @@ textarea {
 }
 
 .page {
-  padding-block: var(--space-6) var(--space-7);
+  padding-block: var(--space-5) var(--space-7);
 }
 
 /* ---------- Site header / nav ---------- */
@@ -110,20 +125,23 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-height: 3.5rem;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  min-width: 0;
   font-weight: 700;
+  line-height: 1.2;
   text-decoration: none;
 }
 
 .brand__icon {
   display: grid;
+  flex: none;
   place-items: center;
   width: 2rem;
   height: 2rem;
@@ -135,7 +153,7 @@ textarea {
 .site-nav__links {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-3);
 }
 
 .site-nav__link {
@@ -163,15 +181,22 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  min-height: 2.5rem;
   padding: var(--space-2) var(--space-4);
   font-size: var(--text-sm);
   font-weight: 600;
   line-height: 1.4;
   text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .btn--primary {
@@ -179,7 +204,7 @@ textarea {
   background: var(--color-primary);
 }
 
-.btn--primary:hover {
+.btn--primary:hover:not(:disabled) {
   background: var(--color-primary-dark);
 }
 
@@ -189,19 +214,45 @@ textarea {
   border-color: var(--color-border);
 }
 
-.btn--outline:hover {
+.btn--outline:hover:not(:disabled) {
   border-color: var(--color-primary);
+}
+
+.btn--danger {
+  color: #fff;
+  background: var(--color-danger);
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: var(--color-danger-dark);
+}
+
+.btn--outline-danger {
+  color: var(--color-danger);
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+
+.btn--outline-danger:hover:not(:disabled) {
+  border-color: var(--color-danger);
+  background: var(--color-danger-tint);
 }
 
 .btn--block {
   width: 100%;
 }
 
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
 /* ---------- Search & filter bar ---------- */
 .filter-bar {
   display: grid;
   gap: var(--space-3);
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-4);
 }
 
 .search-field {
@@ -221,10 +272,17 @@ textarea {
   padding-left: 2.25rem;
 }
 
+.results-status {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
 /* ---------- Form controls ---------- */
 .input {
   display: block;
   width: 100%;
+  min-height: 2.5rem;
   padding: 0.625rem var(--space-3);
   font-size: var(--text-sm);
   background: var(--color-surface);
@@ -238,7 +296,7 @@ textarea {
 }
 
 .input:hover {
-  border-color: #9c9eb8;
+  border-color: var(--color-border-hover);
 }
 
 .input:focus-visible {
@@ -246,37 +304,134 @@ textarea {
   outline-offset: 0;
 }
 
+.input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
 textarea.input {
   min-height: 7.5rem;
   resize: vertical;
+}
+
+.form-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.form-row {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  /* lets long content shrink inside .form-row columns */
+  min-width: 0;
+}
+
+.field__label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.field__hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.field__error {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-danger);
+}
+
+.field__error:empty,
+.field__hint:empty {
+  display: none;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-bg);
+}
+
+/* Status line under a form; js sets data-state to "error" or "success". */
+.form-message {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.form-message:empty {
+  display: none;
+}
+
+.form-message[data-state="error"] {
+  font-weight: 600;
+  color: var(--color-danger);
+}
+
+.form-message[data-state="success"] {
+  font-weight: 600;
+  color: var(--color-success);
+}
+
+/* Boxed message, e.g. "Event deleted" or "This event is full". */
+.notice {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  border-radius: var(--radius-md);
+}
+
+.notice:empty {
+  display: none;
+}
+
+.notice--success {
+  color: var(--color-success);
+  background: var(--color-success-tint);
+}
+
+.notice--danger {
+  color: var(--color-danger);
+  background: var(--color-danger-tint);
 }
 
 /* ---------- Event grid & cards ---------- */
 .event-grid {
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  /* min() keeps a single column from overflowing on very narrow phones */
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+}
+
+.event-grid > li {
+  display: flex;
 }
 
 .event-card {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
   padding: var(--space-5);
   background: var(--color-surface);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
 }
 
-.event-card__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .event-card__title {
   font-size: var(--text-lg);
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .event-card__meta {
@@ -288,37 +443,37 @@ textarea.input {
 
 .event-card__meta li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .event-card__meta svg {
   flex: none;
+  margin-top: 0.125rem;
   color: var(--color-primary);
 }
 
-.event-card__attendance {
-  display: grid;
-  gap: var(--space-1);
-  margin-top: auto; /* pins attendance + button to the bottom so cards align */
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-}
-
-.event-card__attendance strong {
-  color: var(--color-text);
-}
-
-.event-card__attendance--full {
-  color: var(--color-danger);
-  font-weight: 600;
+/* Pins attendance + button to the bottom so cards in a row line up. */
+.event-card .attendance {
+  margin-top: auto;
 }
 
 .event-card .btn {
   margin-top: var(--space-1);
 }
 
+.event-card--full .event-card__meta svg {
+  color: var(--color-text-muted);
+}
+
 /* Tags / badges */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .tag {
   padding: 0.125rem var(--space-2);
   font-size: var(--text-xs);
@@ -331,6 +486,27 @@ textarea.input {
 .tag--full {
   color: var(--color-danger);
   background: var(--color-danger-tint);
+}
+
+/* Attendance: "12/30 going · 18 spots left" + progress bar (cards and modal) */
+.attendance {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+}
+
+.attendance strong {
+  color: var(--color-text);
+}
+
+.attendance--full {
+  font-weight: 600;
+  color: var(--color-danger);
+}
+
+.attendance--full strong {
+  color: inherit;
 }
 
 /* Progress bar (native <progress> keeps it accessible) */
@@ -394,38 +570,128 @@ textarea.input {
   color: var(--color-text-muted);
 }
 
-.form-grid {
+/* ---------- Modals (native <dialog>) ---------- */
+.modal {
+  width: min(100% - 2rem, 36rem);
+  max-height: min(85vh, 100% - 2rem);
+  padding: var(--space-5);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: none;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-modal);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.modal--small {
+  width: min(100% - 2rem, 26rem);
+}
+
+.modal::backdrop {
+  background: rgb(28 29 43 / 60%);
+}
+
+.modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.modal__heading {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.modal__title {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.modal__close {
+  flex: none;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  font-size: var(--text-xl);
+  line-height: 1;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.modal__close:hover {
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+.modal__content {
   display: grid;
   gap: var(--space-4);
 }
 
-.form-row {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.field {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.field__label {
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
-
-.field__hint {
-  font-size: var(--text-xs);
+.modal__text {
+  font-size: var(--text-sm);
   color: var(--color-text-muted);
 }
 
-.form-actions {
-  display: flex;
-  justify-content: flex-end;
+/* The passcode form is the dialog's only child, so the header gap comes from .form-grid. */
+.modal .form-grid > .modal__header {
+  margin-bottom: 0;
+}
+
+.modal-section {
+  display: grid;
   gap: var(--space-3);
-  margin-top: var(--space-2);
   padding-top: var(--space-4);
-  border-top: 1px solid var(--color-bg);
+  border-top: 1px solid var(--color-border);
+}
+
+.modal-section__title {
+  font-size: var(--text-base);
+}
+
+.modal-section .notice {
+  margin-bottom: 0;
+}
+
+.modal .form-actions {
+  margin-top: 0;
+}
+
+/* Event details inside the modal */
+.event-description {
+  color: var(--color-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.event-details {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.event-details > div {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  gap: var(--space-3);
+}
+
+.event-details dt {
+  font-weight: 600;
+}
+
+.event-details dd {
+  margin: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Utilities ---------- */
@@ -443,16 +709,41 @@ textarea.input {
 
 /* ---------- Larger screens ---------- */
 @media (min-width: 40rem) {
+  .page {
+    padding-top: var(--space-6);
+  }
+
+  .site-nav {
+    gap: var(--space-4);
+  }
+
+  .brand {
+    gap: var(--space-3);
+  }
+
+  .site-nav__links {
+    gap: var(--space-5);
+  }
+
   .filter-bar {
     grid-template-columns: 1fr 12rem;
   }
 
-  .form-card {
+  .form-card,
+  .modal {
     padding: var(--space-6);
   }
 
   .form-row {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Phones: stack form buttons full width so they're easy to tap. */
+@media (max-width: 24rem) {
+  .form-actions .btn,
+  .button-row .btn {
+    flex: 1 1 100%;
   }
 }
 
