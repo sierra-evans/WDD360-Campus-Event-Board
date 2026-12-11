@@ -45,7 +45,8 @@ function buildCard(event) {
 
   if (isFull) {
     card.querySelector("[data-full-tag]").hidden = false;
-    attendance.classList.add("event-card__attendance--full");
+    card.querySelector(".event-card").classList.add("event-card--full");
+    attendance.classList.add("attendance--full");
     attendanceText.textContent = "No spots left";
     progress.classList.add("progress--full");
     progress.setAttribute("aria-label", "Event is full");

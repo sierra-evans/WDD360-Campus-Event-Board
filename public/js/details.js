@@ -8,6 +8,7 @@
 
 import { ApiError, deleteEvent, getEvent, rsvpToEvent, verifyPasscode } from "./api.js";
 import { formatCategory, formatStart } from "./format.js";
+import { EMAIL_PATTERN, attachValidation, textCheck } from "./validation.js";
 
 const SUBMIT_LABELS = { edit: "Edit event", delete: "Delete event" };
 const PROMPTS = {
@@ -33,6 +34,17 @@ export function initEventDialog({ onChange = () => {} } = {}) {
   const passcodePrompt = $("[data-passcode-prompt]");
   const passcodeError = $("[data-passcode-error]");
   const passcodeSubmit = $("[data-passcode-submit]");
+
+  const rsvpValidation = attachValidation(rsvpForm, {
+    name: textCheck({ missing: "Enter your name so the organizer knows who's coming.", label: "Name", max: 100 }),
+    email(value) {
+      const email = value.trim();
+      if (email === "") return "Enter your email address.";
+      if (email.length > 254) return "Email must be 254 characters or fewer.";
+      if (!EMAIL_PATTERN.test(email)) return "Enter an email address like name@example.com.";
+      return "";
+    },
+  });
 
   let currentEvent = null;
   let pendingAction = null; // "edit" | "delete" while the passcode form is open
@@ -119,7 +131,11 @@ export function initEventDialog({ onChange = () => {} } = {}) {
 
   function showPasscodeError(error) {
     passcodeError.textContent =
-      error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
+      typeof error === "string"
+        ? error
+        : error instanceof ApiError
+          ? error.message
+          : "Something went wrong. Please try again.";
     passcodeError.hidden = false;
     passcodeInput.setAttribute("aria-invalid", "true");
     passcodeInput.focus();
@@ -140,6 +156,7 @@ export function initEventDialog({ onChange = () => {} } = {}) {
   function resetState() {
     clearMessage(rsvpMessage);
     rsvpForm.reset();
+    rsvpValidation.reset();
     hidePasscodeForm();
   }
 
@@ -190,11 +207,12 @@ export function initEventDialog({ onChange = () => {} } = {}) {
       return;
     }
 
-    const fieldMessages = Object.values(error.details);
-    setMessage(rsvpMessage, fieldMessages.length > 0 ? fieldMessages.join(" ") : error.message, "error");
+    // Field problems (e.g. "already RSVP'd") go under the field; anything else above the form
+    const shown = rsvpValidation.showServerErrors(error.details);
+    if (shown === 0) setMessage(rsvpMessage, error.message, "error");
 
     // 409 with no field details means the event filled up while the dialog was open
-    if (error.status === 409 && fieldMessages.length === 0) {
+    if (error.status === 409 && shown === 0) {
       currentEvent.rsvpCount = currentEvent.capacity;
       renderEvent(currentEvent);
       onChange();
@@ -204,6 +222,7 @@ export function initEventDialog({ onChange = () => {} } = {}) {
   rsvpForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearMessage(rsvpMessage);
+    if (!rsvpValidation.validate()) return;
 
     const submitButton = rsvpForm.querySelector('[type="submit"]');
     const formData = new FormData(rsvpForm);
@@ -216,6 +235,7 @@ export function initEventDialog({ onChange = () => {} } = {}) {
       currentEvent.rsvpCount = result?.rsvpCount ?? currentEvent.rsvpCount + 1;
       renderEvent(currentEvent);
       rsvpForm.reset();
+      rsvpValidation.reset();
       setMessage(rsvpMessage, `You're on the list, ${name}! See you there.`, "success");
       onChange(); // refresh the cards behind the dialog
     } catch (error) {
@@ -234,11 +254,23 @@ export function initEventDialog({ onChange = () => {} } = {}) {
 
   $("[data-passcode-cancel]").addEventListener("click", hidePasscodeForm);
 
+  passcodeInput.addEventListener("input", () => {
+    if (!passcodeError.hidden) clearPasscodeError();
+  });
+
   passcodeForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     clearPasscodeError();
 
     const passcode = passcodeInput.value;
+    if (passcode === "") {
+      showPasscodeError(
+        pendingAction === "delete"
+          ? "Enter the event passcode to delete this event."
+          : "Enter the event passcode to edit this event."
+      );
+      return;
+    }
     const eventId = currentEvent._id;
     setPasscodeBusy(true);
 

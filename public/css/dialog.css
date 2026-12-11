@@ -16,8 +16,9 @@
 
 /* ---------- Dialog shell ---------- */
 .dialog {
-  width: min(100% - 2rem, 36rem);
-  max-height: calc(100dvh - 2rem);
+  width: min(100% - 1rem, 36rem);
+  max-height: calc(100vh - 1rem); /* fallback for browsers without dvh */
+  max-height: calc(100dvh - 1rem);
   padding: 0;
   overflow-y: auto;
   color: var(--color-text);
@@ -49,8 +50,8 @@ body:has(dialog[open]) {
 .icon-button {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.5rem;
+  height: 2.5rem;
   padding: 0;
   color: var(--color-text-muted);
   cursor: pointer;
@@ -66,7 +67,7 @@ body:has(dialog[open]) {
 
 /* ---------- Dialog content ---------- */
 .dialog__header {
-  padding-right: 2.5rem; /* room for the close button */
+  padding-right: 3rem; /* room for the close button */
 }
 
 .dialog__title {
@@ -182,7 +183,23 @@ body:has(dialog[open]) {
   cursor: not-allowed;
 }
 
+/* Phones: full-width buttons that are easy to tap */
+@media (max-width: 39.99rem) {
+  .dialog__actions {
+    width: 100%;
+  }
+
+  .dialog__actions .btn {
+    flex: 1 1 8rem;
+  }
+}
+
 @media (min-width: 40rem) {
+  .dialog {
+    width: min(100% - 2rem, 36rem);
+    max-height: calc(100dvh - 2rem);
+  }
+
   .dialog__panel {
     padding: var(--space-6);
   }
