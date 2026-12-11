@@ -16,7 +16,7 @@ const PROMPTS = {
   delete: "Enter the event passcode to delete this event and its RSVPs",
 };
 
-export function initEventDialog({ onChange = () => {} } = {}) {
+export function initEventDialog({ onChange = () => { } } = {}) {
   const dialog = document.querySelector("#event-dialog");
   const $ = (selector) => dialog.querySelector(selector);
 
@@ -200,7 +200,25 @@ export function initEventDialog({ onChange = () => {} } = {}) {
 
   /* ---------- RSVP ---------- */
 
-  function showRsvpError(error) {
+  /** Re-read the open event so the count and full state match the server. */
+  async function refreshCurrentEvent(token) {
+    if (!currentEvent) return;
+    try {
+      const data = await getEvent(currentEvent._id ?? currentEvent.id);
+      if (token !== openToken) return;
+      currentEvent = data.event ?? data;
+      renderEvent(currentEvent);
+    } catch (error) {
+      if (token !== openToken) return;
+      if (error instanceof ApiError && error.status === 404) {
+        rsvpForm.hidden = true;
+        setMessage(rsvpMessage, "This event no longer exists.", "error");
+      }
+    }
+    onChange();
+  }
+
+  function showRsvpError(error, token) {
     if (!(error instanceof ApiError)) {
       console.error(error);
       setMessage(rsvpMessage, "Something went wrong. Please try again.", "error");
@@ -209,21 +227,31 @@ export function initEventDialog({ onChange = () => {} } = {}) {
 
     // Field problems (e.g. "already RSVP'd") go under the field; anything else above the form
     const shown = rsvpValidation.showServerErrors(error.details);
-    if (shown === 0) setMessage(rsvpMessage, error.message, "error");
+    if (shown === 0) {
+      const message = error.status >= 500
+        ? "Something went wrong. Please try again."
+        : error.message;
+      setMessage(rsvpMessage, message, "error");
+    }
 
-    // 409 with no field details means the event filled up while the dialog was open
-    if (error.status === 409 && shown === 0) {
-      currentEvent.rsvpCount = currentEvent.capacity;
-      renderEvent(currentEvent);
+    if (error.status === 404) {
+      rsvpForm.hidden = true;
+      setMessage(rsvpMessage, "This event no longer exists.", "error");
       onChange();
+    } else if (error.status === 409) {
+      // Duplicate, full or closed: ask the server for the real state
+      refreshCurrentEvent(token);
     }
   }
 
   rsvpForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!currentEvent) return;
     clearMessage(rsvpMessage);
     if (!rsvpValidation.validate()) return;
 
+    const eventId = currentEvent._id ?? currentEvent.id;
+    const token = openToken;
     const submitButton = rsvpForm.querySelector('[type="submit"]');
     const formData = new FormData(rsvpForm);
     const name = formData.get("name").trim();
@@ -231,15 +259,24 @@ export function initEventDialog({ onChange = () => {} } = {}) {
 
     submitButton.disabled = true;
     try {
-      const result = await rsvpToEvent(currentEvent._id, { name, email });
-      currentEvent.rsvpCount = result?.rsvpCount ?? currentEvent.rsvpCount + 1;
+      const result = await rsvpToEvent(eventId, { name, email });
+
+      // The dialog was closed or switched to another event: just refresh the cards.
+      if (token !== openToken) {
+        onChange();
+        return;
+      }
+
+      currentEvent.rsvpCount =
+        result?.event?.rsvpCount ?? result?.rsvpCount ?? currentEvent.rsvpCount + 1;
       renderEvent(currentEvent);
       rsvpForm.reset();
       rsvpValidation.reset();
       setMessage(rsvpMessage, `You're on the list, ${name}! See you there.`, "success");
       onChange(); // refresh the cards behind the dialog
     } catch (error) {
-      showRsvpError(error);
+      if (token !== openToken) return;
+      showRsvpError(error, token);
     } finally {
       submitButton.disabled = false;
     }
